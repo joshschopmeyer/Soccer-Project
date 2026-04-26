@@ -1,0 +1,167 @@
+---
+title: "Project 1"
+author: "Josh Schopmeyer"
+date: "2026-02-07"
+output:
+  html_document: default
+  pdf_document: default
+  latex_engine: xelatex
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+This linear regression with subset selection analysis will investigate English Premier League team data from the 2006-07 season all the way to the 2017-18 season. Each individual season for a team is analyzed independently in the data set, not all clumped together for the singular team. In this analysis, wins will attempted to be modeled using linear regression with subset selection in R Studio, utilizing a multitude of independent variables and predictors to identify the strongest model. Additionally, this analysis will explore the bias-variance statistical phenomenon that occurs when modeling data.
+
+This data set was created by Zaeem Nalla, and can be found on Kaggle through the link below:
+https://www.kaggle.com/datasets/zaeemnalla/premier-league?select=stats.csv
+
+```{r}
+
+setwd("C:/Users/joshs/OneDrive/Documents/Lab3__")
+
+pl_data = read.csv("stats.csv")
+
+names(pl_data)
+str(pl_data)
+
+```
+We first should analyze the data set we are working with in this analysis. There are 42 different variables in the data set, where "wins" attempted to be modeled using subset selection of the other variables available in the data set. There are a total of 240 observations in the data set, which accounts for the 20 teams in each of the 12 seasons the data set contains. We can additionally clean up the data by removing null values.
+
+```{r}
+pl_data = na.omit(pl_data)
+dim(pl_data)
+sum(is.na(pl_data))
+```
+
+We also install and run packages "Leaps" in order to use the subset function for our selection of model components.
+
+```{r}
+library(leaps)
+```
+
+The data set we are utilizing is quite large, with 42 different variables. Running a regsubset function with all 42 variables is unrealistic. Some of the variables in the model would correlate directly to wins such as losses, and therefore would heavily affect the model. Given this, I do not think it makes sense to include all variables in the data set when testing the model. For example, "att_pen_goal", "att_free_kick_goal", and similar variables are all sub-variables of the overall goal variable. Including them in any model would likely just make the model over-complex and including them is redundant. Therefore, the subset selection will only include the 20 or so most important and baseline variables to model wins. From this, we'll take the best subset of each subset up to 10. The * next to each variable indicates if it is included in each subset or not.
+
+```{r}
+modelfit = regsubsets(
+  wins ~ goals + total_yel_card + total_red_card + total_scoring_att
+  + ontarget_scoring_att + total_offside + clean_sheet + goals_conceded + saves +
+    interception + total_tackle + total_clearance + own_goals + penalty_conceded
+  + total_pass + total_through_ball + total_long_balls + backward_pass +
+    total_cross + corner_taken + touches + big_chance_missed + dispossessed, 
+  data = pl_data,
+  nvmax = 10
+)
+
+summary(modelfit)
+model_summary = summary(modelfit)
+names(model_summary)
+```
+
+We then view the best subset for each size up to 10 using summary(). According to the selection algorithm, the best subset of 10 variables includes goals, total_red_card, saves, clean_sheet, goals_conceded, total_tackle, total_clearance, total_through_ball, total_cross, and dispossessed. 
+
+```{r}
+plot(model_summary$adjr2,
+     xlab = "Number Of Predictors",
+     ylab = "Adjusted R-Squared",
+     pch = 18)
+
+model_summary$adjr2
+```
+
+We can further evaluate each of the subsets created by evaluating each adjusted r-squared. When plotting adjusted R-squared for each number of predictors, it appears that the curve levels out around 3 or 4 predictors, suggesting that a model with a smaller amount of predictors is the best course of action to balance the bias-variance phenomenon that is present. 
+
+```{r}
+plot(model_summary$bic,
+     xlab = "Number Of Predictors",
+     ylab = "BIC",
+     pch = 18)
+
+model_summary$bic
+
+which.min(model_summary$bic)
+```
+
+Bayesian information criterion (BIC) can also be used to evaluate the 10 models. The lowest BIC is at the model with 3 predictors, as shown on the plot, while it gradually rises at it reaches the 10 predictor model. This indicates that the best model to balance the trade-off between bias and variance is the model with 3 predictors.
+
+```{r}
+
+model_summary$which[3,]
+
+coef(modelfit, 3)
+```
+
+Now that it's been determined that the 3-predictor model is the most optimal for leveling the bias-variance trade-off which also having a strong model, we need to determine which 3 variables are utilized in the model. These are found to be "goals", "goals_conceded", and "clean_sheet". These variables make sense as strong predictors when modeling wins in the Premier League, as goals and goals conceded simply measure how much a team is scoring and how much a team is allowing the other team to score, while clean sheets indicate that a team did not allow a goal an entire game, therefore it is impossible to lose, only win or draw at the worst.
+
+The chosen model is officially Y = β₀ + β₁ Goals + β₂ CleanSheet + β3 Goals Conceded.We can then find the coefficients for each of the variables and find the official fitted 3-predictor model for predicting Premier League wins from the 2006-07 season to the 2017-18 season to be Y = 4.2661 + 0.2495(Goals) + 0.2478(CleanSheet) - 0.11(Goals Conceded).
+
+```{r}
+final_model = lm(wins ~ goals + clean_sheet + goals_conceded, data = pl_data)
+summary(final_model)
+
+```
+
+As further confirmation that the chosen model is sufficient, we should evaluate the summary statistics to get a better undertstanding of its usefulness. Each individual coefficient passes the T-testm with a significance level of 0.05, meaning goals, clean sheets and goals conceded are all statistically significant to the model when combined in the multi-variable model. The model produces a strong adjusted r-squared of .9078, meaning that 90.78% of the variance in Premier League wins can be explained by goals, clean sheets, and goals conceded. The p-value is essentially zero, giving us a statistically significant model overall as well. 
+
+```{r}
+model_summary$which[7,]
+
+coef(modelfit, 7)
+```
+
+To further explore and show bias-variance phenomenon, we can look at models of larger and smaller subsets to emphasize what happens when either bias or variance becomes too one sided in modeling. As previously analyzed, the models with more predictors returned essentially the same adjusted r-squared. We'll take the best model of 7 predictors to explain why choosing this as the most optimal model to predict wins would not have been a good idea. As we can see, it includes "total_red_card" , "saves", "total_tackle", and "total_clearance" to the model with the 3 other established predictors.
+```{r}
+
+seven_lm = lm(wins ~ goals + clean_sheet + goals_conceded + total_red_card + saves + total_tackle + total_clearance, data = pl_data)
+summary(seven_lm)
+```
+
+When looking at the model summary, it becomes apparent that adding in these 4 new predictors makes the model much more unstable, or more complex. This is the high variance end of the bias-variance phenomenon, where the model is over fit with predictors that do not contribute to the overall model and just makes it more sensitive to noise. This can be seen when looking at individual p-values of each of the coefficients in the model. While in the previous model, each of the 3 coefficients was statistically significant with a significance level of 0.05, total_red_card, total_tackle, and total_clearance are all not statistically significant in the 7-predictor model. These predictors are just noise in the model and do not lead to any predictive gain. 
+
+```{r}
+coef(modelfit, 1)
+one_lm = lm(wins ~ goals, data = pl_data)
+summary(one_lm)
+```
+
+On the other round, running a simple, one predictor model shows what happens when a model is too high in bias. With only one predictor, the model can only make assumptions based off on the single predictor, and therefore makes strong assumptions while missing other important pieces of the puzzle. This leads to an oversimplified model that may be statistically significant, as it is in this case, but with a much lower predictive power than the larger predictor models. There is little to no flexibility when utilizing limited predictors. 
+
+As shown from the previous summary statistics and BIC, the 3-predictor model is the most adequate model to moderate bias and variance at the same time.
+
+```{r}
+predicted = predict(final_model)
+residuals = pl_data$wins - predicted
+
+plot(pl_data$wins, predicted,
+     xlab = "Actual Wins",
+     ylab = "Predicted Wins",
+     main = "Actual vs Predicted Wins")
+
+abline(0, 1, col = "seagreen", lwd = 2)
+
+```
+
+The final model can be further evaluated when comparing actual wins to the predicted wins from the 3-predictor model. Given the high adjusted r-squared, it shouldn't be a surprise that the actual versus predicted plot shows that most data points lie close the line, meaning there is a strong agreement between predicted and actual wins, meaning good predictive accuracy for the model.
+
+```{r}
+
+plot(predicted, residuals,
+     xlab = "Fitted Values",
+     ylab = "Residuals",
+     main = "Residuals vs Fitted Values")
+
+abline(h = 0, lty = 2, col = "maroon")
+```
+
+The residual versus fitted values plot is used to show that there is no clear or systematic pattern in the residuals of the observations. Therefore, linearity is satisfied for the model and can be determined strong enough to use. 
+
+```{r}
+
+rmse <- sqrt(mean(residuals^2))
+rmse
+```
+
+The root mean square error or RMSE of the final 3-predictor model is 1.8, meaning that the model's predictions differ from actual wins by roughly 1.8 wins on average. This is a relatively small value in terms of wins, therefore validating the model's adequacy. 
+
+**Overall, it is apparent that the 3-variable model with coefficients goals, clean sheets, and goals conceded is an adequate model to predict Premier League wins for a football team. This model was found utilizing linear regression with subset selection to minimize a high amount of bias or variance in the model.**
